@@ -24,9 +24,9 @@ jobs:
       run: taplo fmt --check
     - name: Clippy
       run: |
-        cargo clippy --all -- -D warnings
-        cargo clippy --all --all-features -- -D warnings
-        cargo clippy --all --no-default-features -- -D warnings
+        cargo clippy --all --all-targets -- -D warnings
+        cargo clippy --all --all-targets --all-features -- -D warnings
+        cargo clippy --all --all-targets --no-default-features -- -D warnings
   build:
     runs-on: ubuntu-latest
     steps:
@@ -39,9 +39,9 @@ jobs:
       run: cargo test --verbose
     - name: Run tests with tracing
       run: cargo test --verbose --features tracing
-    # Integration targets only: `evm-core`'s own unit tests do not compile.
-    - name: Run the evm-core integration tests
-      run: cargo test --verbose -p evm-core --test memory_share --test performance
+    # `--test` names the integration targets, so `--lib` adds `evm-core`'s own unit tests.
+    - name: Run the evm-core unit and integration tests
+      run: cargo test --verbose -p evm-core --lib --test memory_share --test performance
     # A `--test` filter leaves doctests out, so they run on their own.
     - name: Run the evm-core doctests
       run: cargo test --verbose -p evm-core --doc

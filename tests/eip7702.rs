@@ -1356,7 +1356,7 @@ fn test_4_4_extcodehash_with_delegation() {
 
 	// Calculate expected hash
 	use sha3::{Digest, Keccak256};
-	let expected_hash = Keccak256::digest(&delegation_designator.to_bytes());
+	let expected_hash = Keccak256::digest(delegation_designator.to_bytes());
 
 	let config = Config::pectra();
 	let mut state = BTreeMap::new();
@@ -3482,7 +3482,7 @@ fn test_14_3_code_reading_operations_on_precompile_delegation() {
 
 	// EXTCODEHASH should be hash of delegation indicator
 	use sha3::{Digest, Keccak256};
-	let expected_hash = Keccak256::digest(&delegation_designator.to_bytes());
+	let expected_hash = Keccak256::digest(delegation_designator.to_bytes());
 	assert_eq!(extcodehash.as_bytes(), expected_hash.as_slice());
 }
 
@@ -4149,7 +4149,7 @@ fn test_12_2_signature_replay_protection() {
 		Vec::new(),
 		100_000,
 		Vec::new(),
-		vec![authorization.clone()],
+		vec![authorization],
 	);
 
 	assert_eq!(exit_reason1, ExitReason::Succeed(evm::ExitSucceed::Stopped));

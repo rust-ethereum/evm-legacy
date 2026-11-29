@@ -95,7 +95,7 @@ fn execute_bytecode(config: &Config, code: Vec<u8>) -> (ExitReason, Vec<u8>, u64
 			nonce: U256::zero(),
 			balance: U256::zero(),
 			storage: BTreeMap::new(),
-			code: code, // Deploy the bytecode here
+			code, // Deploy the bytecode here
 		},
 	);
 	state.insert(
@@ -369,7 +369,7 @@ mod gas_cost_tests {
 				nonce: U256::zero(),
 				balance: U256::zero(),
 				storage: BTreeMap::new(),
-				code: code,
+				code,
 			},
 		);
 		state.insert(
@@ -483,29 +483,28 @@ mod edge_case_tests {
 		let config = create_eip7939_config();
 
 		// Build bytecode that performs multiple CLZ operations
-		let mut code = Vec::new();
+		let code = vec![
+			// First CLZ: value = 1
+			Opcode::PUSH1.as_u8(),
+			0x01,
+			Opcode::CLZ.as_u8(),
+			// Result: 255, now on stack
 
-		// First CLZ: value = 1
-		code.push(Opcode::PUSH1.as_u8());
-		code.push(0x01);
-		code.push(Opcode::CLZ.as_u8());
-		// Result: 255, now on stack
+			// Second CLZ on result (255 = 0xFF)
+			Opcode::CLZ.as_u8(),
+			// Result: 248 (since 255 = 0x00...00FF has 248 leading zeros)
 
-		// Second CLZ on result (255 = 0xFF)
-		code.push(Opcode::CLZ.as_u8());
-		// Result: 248 (since 255 = 0x00...00FF has 248 leading zeros)
-
-		// Store result
-		code.push(Opcode::PUSH1.as_u8());
-		code.push(0x00);
-		code.push(Opcode::MSTORE.as_u8());
-
-		// Return
-		code.push(Opcode::PUSH1.as_u8());
-		code.push(0x20);
-		code.push(Opcode::PUSH1.as_u8());
-		code.push(0x00);
-		code.push(Opcode::RETURN.as_u8());
+			// Store result
+			Opcode::PUSH1.as_u8(),
+			0x00,
+			Opcode::MSTORE.as_u8(),
+			// Return
+			Opcode::PUSH1.as_u8(),
+			0x20,
+			Opcode::PUSH1.as_u8(),
+			0x00,
+			Opcode::RETURN.as_u8(),
+		];
 
 		let (exit_reason, return_value, _) = execute_bytecode(&config, code);
 

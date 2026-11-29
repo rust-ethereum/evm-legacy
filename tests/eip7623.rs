@@ -124,30 +124,22 @@ mod basic_gas_cost_tests {
 
 		// Standard cost = gas_transaction_zero_data * zero_bytes + gas_transaction_non_zero_data * non_zero_bytes
 		// For EIP-7623 config: zero = 4, non_zero = 16
+		let standard_cost = |zero_bytes: u64, non_zero_bytes: u64| {
+			zero_bytes * config.gas_transaction_zero_data
+				+ non_zero_bytes * config.gas_transaction_non_zero_data
+		};
 
 		// Empty calldata: 0
-		assert_eq!(
-			0 * config.gas_transaction_zero_data + 0 * config.gas_transaction_non_zero_data,
-			0
-		);
+		assert_eq!(standard_cost(0, 0), 0);
 
 		// 10 zero bytes: 10 * 4 = 40
-		assert_eq!(
-			10 * config.gas_transaction_zero_data + 0 * config.gas_transaction_non_zero_data,
-			40
-		);
+		assert_eq!(standard_cost(10, 0), 40);
 
 		// 10 non-zero bytes: 10 * 16 = 160
-		assert_eq!(
-			0 * config.gas_transaction_zero_data + 10 * config.gas_transaction_non_zero_data,
-			160
-		);
+		assert_eq!(standard_cost(0, 10), 160);
 
 		// Mixed: 10 * 4 + 10 * 16 = 200
-		assert_eq!(
-			10 * config.gas_transaction_zero_data + 10 * config.gas_transaction_non_zero_data,
-			200
-		);
+		assert_eq!(standard_cost(10, 10), 200);
 	}
 
 	#[test]
@@ -313,7 +305,7 @@ mod gasometer_tests {
 
 		// Record a simple call transaction
 		let data = create_test_calldata(10, 10);
-		let cost = call_transaction_cost(&data, &vec![], &vec![]);
+		let cost = call_transaction_cost(&data, &[], &[]);
 
 		let result = gasometer.record_transaction(cost);
 		assert!(result.is_ok(), "Should successfully record transaction");
@@ -332,7 +324,7 @@ mod gasometer_tests {
 
 		// Create calldata that requires floor cost
 		let data = create_test_calldata(0, 100); // 400 tokens * 10 = 4000 floor cost
-		let cost = call_transaction_cost(&data, &vec![], &vec![]);
+		let cost = call_transaction_cost(&data, &[], &[]);
 
 		let result = gasometer.record_transaction(cost);
 		assert!(
@@ -349,9 +341,9 @@ mod gasometer_tests {
 		let mut gasometer_without = Gasometer::new(gas_limit, &config_without);
 
 		let data = create_test_calldata(0, 1000); // Large calldata
-		let cost = call_transaction_cost(&data, &vec![], &vec![]);
+		let cost = call_transaction_cost(&data, &[], &[]);
 
-		gasometer_without.record_transaction(cost.clone()).unwrap();
+		gasometer_without.record_transaction(cost).unwrap();
 		let used_without = gasometer_without.total_used_gas();
 
 		// Test with EIP-7623 enabled
@@ -386,7 +378,7 @@ mod contract_creation_tests {
 
 		// Create initcode (contract bytecode)
 		let initcode = vec![0x60, 0x80, 0x60, 0x40, 0x52]; // Simple initcode
-		let cost = create_transaction_cost(&initcode, &vec![], &vec![]);
+		let cost = create_transaction_cost(&initcode, &[], &[]);
 
 		let result = gasometer.record_transaction(cost);
 		assert!(
@@ -410,7 +402,7 @@ mod contract_creation_tests {
 
 		// Create large initcode that triggers floor cost
 		let initcode = vec![0xffu8; 10000]; // Large non-zero initcode
-		let cost = create_transaction_cost(&initcode, &vec![], &vec![]);
+		let cost = create_transaction_cost(&initcode, &[], &[]);
 
 		if let TransactionCost::Create {
 			zero_data_len,
@@ -453,7 +445,7 @@ mod edge_case_tests {
 
 		// Test with 1 MB of calldata
 		let data = vec![0xffu8; 1_000_000];
-		let cost = call_transaction_cost(&data, &vec![], &vec![]);
+		let cost = call_transaction_cost(&data, &[], &[]);
 
 		if let TransactionCost::Call {
 			zero_data_len,
@@ -480,7 +472,7 @@ mod edge_case_tests {
 		let mut gasometer = Gasometer::new(gas_limit, &config);
 
 		let data = vec![];
-		let cost = call_transaction_cost(&data, &vec![], &vec![]);
+		let cost = call_transaction_cost(&data, &[], &[]);
 
 		let result = gasometer.record_transaction(cost);
 		assert!(result.is_ok(), "Empty calldata should be valid");
@@ -500,7 +492,7 @@ mod edge_case_tests {
 		// Test with single zero byte
 		let mut gasometer = Gasometer::new(gas_limit, &config);
 		let data = vec![0x00];
-		let cost = call_transaction_cost(&data, &vec![], &vec![]);
+		let cost = call_transaction_cost(&data, &[], &[]);
 		gasometer.record_transaction(cost).unwrap();
 		gasometer.post_execution().unwrap();
 		let zero_byte_gas = gasometer.total_used_gas();
@@ -508,7 +500,7 @@ mod edge_case_tests {
 		// Test with single non-zero byte
 		let mut gasometer = Gasometer::new(gas_limit, &config);
 		let data = vec![0xff];
-		let cost = call_transaction_cost(&data, &vec![], &vec![]);
+		let cost = call_transaction_cost(&data, &[], &[]);
 		gasometer.record_transaction(cost).unwrap();
 		gasometer.post_execution().unwrap();
 		let non_zero_byte_gas = gasometer.total_used_gas();
@@ -533,7 +525,7 @@ mod edge_case_tests {
 			data.push(0xff);
 		}
 
-		let cost = call_transaction_cost(&data, &vec![], &vec![]);
+		let cost = call_transaction_cost(&data, &[], &[]);
 
 		if let TransactionCost::Call {
 			zero_data_len,
@@ -575,7 +567,7 @@ mod snapshot_tests {
 		let mut gasometer = Gasometer::new(gas_limit, &config);
 
 		let data = vec![];
-		let cost = call_transaction_cost(&data, &vec![], &vec![]);
+		let cost = call_transaction_cost(&data, &[], &[]);
 
 		gasometer.record_transaction(cost).unwrap();
 		gasometer.post_execution().unwrap();
@@ -594,7 +586,7 @@ mod snapshot_tests {
 
 		// 10 zero bytes, 10 non-zero bytes
 		let data = create_test_calldata(10, 10);
-		let cost = call_transaction_cost(&data, &vec![], &vec![]);
+		let cost = call_transaction_cost(&data, &[], &[]);
 
 		gasometer.record_transaction(cost).unwrap();
 		gasometer.post_execution().unwrap();
@@ -619,7 +611,7 @@ mod snapshot_tests {
 
 		// 100 non-zero bytes
 		let data = vec![0xffu8; 100];
-		let cost = call_transaction_cost(&data, &vec![], &vec![]);
+		let cost = call_transaction_cost(&data, &[], &[]);
 
 		gasometer.record_transaction(cost).unwrap();
 		gasometer.post_execution().unwrap();
@@ -644,7 +636,7 @@ mod snapshot_tests {
 
 		// 1000 non-zero bytes
 		let data = vec![0xffu8; 1000];
-		let cost = call_transaction_cost(&data, &vec![], &vec![]);
+		let cost = call_transaction_cost(&data, &[], &[]);
 
 		gasometer.record_transaction(cost).unwrap();
 		gasometer.post_execution().unwrap();
@@ -670,7 +662,7 @@ mod snapshot_tests {
 		// 50 zero bytes, 50 non-zero bytes
 		let mut data = vec![0u8; 50];
 		data.extend(vec![0xffu8; 50]);
-		let cost = call_transaction_cost(&data, &vec![], &vec![]);
+		let cost = call_transaction_cost(&data, &[], &[]);
 
 		gasometer.record_transaction(cost).unwrap();
 		gasometer.post_execution().unwrap();
@@ -708,7 +700,7 @@ mod snapshot_tests {
 			0xf3, 0x00, // RETURN + padding
 		];
 
-		let cost = create_transaction_cost(&initcode, &vec![], &vec![]);
+		let cost = create_transaction_cost(&initcode, &[], &[]);
 
 		gasometer.record_transaction(cost).unwrap();
 		gasometer.post_execution().unwrap();
@@ -784,11 +776,11 @@ mod snapshot_tests {
 			0x60, 0x00, 0x60, 0x00, 0x60, 0x00, 0x60, 0x00, 0x60, 0x00, 0x60, 0x00, 0x60, 0x00,
 			0x60, 0x00, 0x60, 0x00, 0xf3, 0x00,
 		];
-		let cost = create_transaction_cost(&initcode, &vec![], &vec![]);
+		let cost = create_transaction_cost(&initcode, &[], &[]);
 
 		// Test without post_execution
 		let mut gasometer_before = Gasometer::new(gas_limit, &config);
-		gasometer_before.record_transaction(cost.clone()).unwrap();
+		gasometer_before.record_transaction(cost).unwrap();
 		let gas_before_post = gasometer_before.total_used_gas();
 
 		// Test with post_execution
@@ -812,12 +804,10 @@ mod snapshot_tests {
 
 		// For comparison, test a regular call with similar calldata
 		let call_data = initcode.clone(); // Same bytes as initcode
-		let call_cost = call_transaction_cost(&call_data, &vec![], &vec![]);
+		let call_cost = call_transaction_cost(&call_data, &[], &[]);
 
 		let mut call_gasometer = Gasometer::new(gas_limit, &config);
-		call_gasometer
-			.record_transaction(call_cost.clone())
-			.unwrap();
+		call_gasometer.record_transaction(call_cost).unwrap();
 		let call_gas_before = call_gasometer.total_used_gas();
 
 		call_gasometer.post_execution().unwrap();
@@ -869,8 +859,8 @@ mod snapshot_tests {
 		// Without EIP-7623
 		let config_without = create_pre_eip7623_config();
 		let mut gasometer_without = Gasometer::new(100_000, &config_without);
-		let cost = call_transaction_cost(&data, &vec![], &vec![]);
-		gasometer_without.record_transaction(cost.clone()).unwrap();
+		let cost = call_transaction_cost(&data, &[], &[]);
+		gasometer_without.record_transaction(cost).unwrap();
 		let gas_without = gasometer_without.total_used_gas();
 
 		// With EIP-7623
@@ -919,7 +909,7 @@ mod gas_limit_validation_tests {
 
 		// Create calldata that requires floor cost
 		let data = vec![0xffu8; 100]; // 100 non-zero bytes = 400 tokens * 10 = 4000 floor cost
-		let cost = call_transaction_cost(&data, &vec![], &vec![]);
+		let cost = call_transaction_cost(&data, &[], &[]);
 
 		// Calculate required minimum gas
 		// Base cost: 21000 + Floor cost: 4000 = 25000
@@ -941,7 +931,7 @@ mod gas_limit_validation_tests {
 
 		// Create calldata that requires significant floor cost
 		let data = vec![0xffu8; 100]; // 100 non-zero bytes = 400 tokens * 10 = 4000 floor cost
-		let cost = call_transaction_cost(&data, &vec![], &vec![]);
+		let cost = call_transaction_cost(&data, &[], &[]);
 
 		// Set gas limit below floor requirement
 		// Floor requirement: 21000 (base) + 4000 (floor) = 25000
@@ -962,7 +952,7 @@ mod gas_limit_validation_tests {
 
 		// Create calldata with known floor cost
 		let data = vec![0xffu8; 50]; // 50 non-zero bytes = 200 tokens * 10 = 2000 floor cost
-		let cost = call_transaction_cost(&data, &vec![], &vec![]);
+		let cost = call_transaction_cost(&data, &[], &[]);
 
 		// Set gas limit to exactly the floor requirement
 		// Floor requirement: 21000 (base) + 2000 (floor) = 23000
@@ -986,12 +976,12 @@ mod gas_limit_validation_tests {
 		// Floor cost: 140 * 10 = 1400
 		let mut data = vec![0u8; 20];
 		data.extend(vec![0xffu8; 30]);
-		let cost = call_transaction_cost(&data, &vec![], &vec![]);
+		let cost = call_transaction_cost(&data, &[], &[]);
 
 		// Test with insufficient gas (below floor)
 		let insufficient_gas = 22_000; // 21000 + 999 < 21000 + 1400
 		let mut gasometer_fail = Gasometer::new(insufficient_gas, &config);
-		let result_fail = gasometer_fail.record_transaction(cost.clone());
+		let result_fail = gasometer_fail.record_transaction(cost);
 
 		assert!(
 			matches!(result_fail, Err(ExitError::OutOfGas)),
@@ -1021,7 +1011,7 @@ mod gas_limit_validation_tests {
 			vec![H256::from_slice(&[1u8; 32]), H256::from_slice(&[2u8; 32])],
 		)]; // 1 address + 2 storage keys
 
-		let cost = call_transaction_cost(&data, &access_list, &vec![]);
+		let cost = call_transaction_cost(&data, &access_list, &[]);
 
 		// Calculate intrinsic cost:
 		// Base: 21000
@@ -1035,7 +1025,7 @@ mod gas_limit_validation_tests {
 		// Test with gas just below intrinsic cost
 		let insufficient_gas = 27_000;
 		let mut gasometer_fail = Gasometer::new(insufficient_gas, &config);
-		let result_fail = gasometer_fail.record_transaction(cost.clone());
+		let result_fail = gasometer_fail.record_transaction(cost);
 
 		assert!(
 			matches!(result_fail, Err(ExitError::OutOfGas)),
@@ -1056,7 +1046,7 @@ mod gas_limit_validation_tests {
 
 		// Create calldata that would fail under EIP-7623
 		let data = vec![0xffu8; 1000]; // Large calldata
-		let cost = call_transaction_cost(&data, &vec![], &vec![]);
+		let cost = call_transaction_cost(&data, &[], &[]);
 
 		// Calculate actual intrinsic cost without EIP-7623:
 		// Base: 21000 + Calldata: 1000 * 16 = 37000 total
@@ -1079,7 +1069,7 @@ mod gas_limit_validation_tests {
 
 		// Empty calldata - no floor cost beyond base
 		let data = vec![];
-		let cost = call_transaction_cost(&data, &vec![], &vec![]);
+		let cost = call_transaction_cost(&data, &[], &[]);
 
 		// Just base gas should be sufficient
 		let minimal_gas = 21_000;
@@ -1103,7 +1093,7 @@ mod gas_limit_validation_tests {
 
 		// Scenario 1: Small calldata where intrinsic cost wins
 		let small_initcode = vec![0u8; 10]; // 10 zero bytes
-		let cost_small = create_transaction_cost(&small_initcode, &vec![], &vec![]);
+		let cost_small = create_transaction_cost(&small_initcode, &[], &[]);
 
 		// Intrinsic: 53000 + 40 + 2 = 53042 (base + calldata + initcode)
 		// Floor: 21000 + 100 = 21100 (21000 + 10*10)
@@ -1119,14 +1109,14 @@ mod gas_limit_validation_tests {
 		// Scenario 2: Demonstrate floor cost comparison with actual values
 		// Let's create a scenario where the floor calculation matters
 		let large_initcode = vec![0u8; 5000]; // 5000 zero bytes = 5000*10 = 50000 floor
-		let cost_large = create_transaction_cost(&large_initcode, &vec![], &vec![]);
+		let cost_large = create_transaction_cost(&large_initcode, &[], &[]);
 
 		// Floor comparison: 21000 + 50000 = 71000
 		// Intrinsic: 53000 + 20000 + 314 = 73314 (base + calldata + initcode)
 		// Required: max(71000, 73314) = 73314
 
 		let mut gasometer_large_fail = Gasometer::new(73_000, &config); // Below requirement
-		let result_large_fail = gasometer_large_fail.record_transaction(cost_large.clone());
+		let result_large_fail = gasometer_large_fail.record_transaction(cost_large);
 		assert!(
 			matches!(result_large_fail, Err(ExitError::OutOfGas)),
 			"Should fail when below required gas for large initcode"
@@ -1147,7 +1137,7 @@ mod gas_limit_validation_tests {
 		// Create calldata that results in exact boundary conditions
 		// Use 21 non-zero bytes: 21 * 4 = 84 tokens * 10 = 840 floor cost
 		let data = vec![0xffu8; 21];
-		let cost = call_transaction_cost(&data, &vec![], &vec![]);
+		let cost = call_transaction_cost(&data, &[], &[]);
 
 		// Calculate exact requirements
 		// Base: 21000
@@ -1163,7 +1153,7 @@ mod gas_limit_validation_tests {
 
 		for (gas_limit, should_pass, description) in boundary_tests {
 			let mut gasometer = Gasometer::new(gas_limit, &config);
-			let result = gasometer.record_transaction(cost.clone());
+			let result = gasometer.record_transaction(cost);
 
 			if should_pass {
 				assert!(
@@ -1204,7 +1194,7 @@ mod gas_limit_validation_tests {
 			),
 		]; // 2 authorizations * gas_per_empty_account_cost
 
-		let cost = call_transaction_cost(&data, &vec![], &authorization_list);
+		let cost = call_transaction_cost(&data, &[], &authorization_list);
 
 		// Calculate intrinsic cost including authorization list
 		// Base: 21000
@@ -1217,7 +1207,7 @@ mod gas_limit_validation_tests {
 
 		let insufficient_gas = 71_000;
 		let mut gasometer_fail = Gasometer::new(insufficient_gas, &config);
-		let result_fail = gasometer_fail.record_transaction(cost.clone());
+		let result_fail = gasometer_fail.record_transaction(cost);
 
 		assert!(
 			matches!(result_fail, Err(ExitError::OutOfGas)),
@@ -1286,8 +1276,8 @@ mod integration_tests {
 
 		let metadata = StackSubstateMetadata::new(gas_limit, &config);
 		let state = MemoryStackState::new(metadata, &mut backend);
-		let mut precompiles = ();
-		let mut executor = StackExecutor::new_with_precompiles(state, &config, &mut precompiles);
+		let precompiles = ();
+		let mut executor = StackExecutor::new_with_precompiles(state, &config, &precompiles);
 
 		let authorization_list = vec![];
 		let (exit_reason, _result) = executor.transact_call(
@@ -1363,8 +1353,8 @@ mod integration_tests {
 
 		let metadata = StackSubstateMetadata::new(gas_limit, &config);
 		let state = MemoryStackState::new(metadata, &mut backend);
-		let mut precompiles = ();
-		let mut executor = StackExecutor::new_with_precompiles(state, &config, &mut precompiles);
+		let precompiles = ();
+		let mut executor = StackExecutor::new_with_precompiles(state, &config, &precompiles);
 
 		let authorization_list = vec![];
 		let (exit_reason, _result) = executor.transact_create(
@@ -1447,9 +1437,9 @@ mod integration_tests {
 		let mut backend = MemoryBackend::new(&vicinity, state.clone());
 		let metadata = StackSubstateMetadata::new(1_000_000, &config);
 		let state_small = MemoryStackState::new(metadata, &mut backend);
-		let mut precompiles_small = ();
+		let precompiles_small = ();
 		let mut executor_small =
-			StackExecutor::new_with_precompiles(state_small, &config, &mut precompiles_small);
+			StackExecutor::new_with_precompiles(state_small, &config, &precompiles_small);
 
 		let (exit_small, _) = executor_small.transact_call(
 			caller,
@@ -1468,9 +1458,9 @@ mod integration_tests {
 		let mut backend = MemoryBackend::new(&vicinity, state);
 		let metadata = StackSubstateMetadata::new(1_000_000, &config);
 		let state_large = MemoryStackState::new(metadata, &mut backend);
-		let mut precompiles_large = ();
+		let precompiles_large = ();
 		let mut executor_large =
-			StackExecutor::new_with_precompiles(state_large, &config, &mut precompiles_large);
+			StackExecutor::new_with_precompiles(state_large, &config, &precompiles_large);
 
 		let (exit_large, _) = executor_large.transact_call(
 			caller,
